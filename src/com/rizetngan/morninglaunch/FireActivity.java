@@ -31,7 +31,7 @@ public final class FireActivity extends Activity {
         if(window!=null){
             java.time.ZonedDateTime t=Alarms.zoned(now);
             return Alarms.prefs(this).getBoolean("enabled",false)
-                && window.includes(t)
+                && Alarms.spec(this,window).includes(t)
                 && t.toLocalDate().toString().equals(Alarms.prefs(this).getString(Alarms.key("handled",window),""));
         }
         return Alarms.TEST.equals(getIntent().getAction());

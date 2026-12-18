@@ -19,6 +19,26 @@ final class Alarms {
     static boolean allowed(Context c){return manager(c).canScheduleExactAlarms();}
     static String action(Window w){return PREFIX+"DAILY_"+w.name();}
     static String key(String key,Window w){return key+"_"+w.name();}
+    static Planner.Spec spec(Context c,Window w){
+        SharedPreferences p=prefs(c);
+        return new Planner.Spec(p.getInt(key("start",w),w.first),p.getInt(key("end",w),w.end),p.getBoolean(key("random",w),true));
+    }
+    static void edit(Context c,Window w,Planner.Spec selected){
+        Window other=w==Window.AM?Window.PM:Window.AM;
+        if(selected.overlaps(spec(c,other)))throw new IllegalArgumentException("两条任务的时间不能重叠。");
+        SharedPreferences p=prefs(c);
+        Planner.Spec old=spec(c,w);
+        SharedPreferences.Editor changes=p.edit().putInt(key("start",w),selected.first).putInt(key("end",w),selected.end).putBoolean(key("random",w),selected.random);
+        if(!selected.sameSelection(old)){
+            long oldDue=p.getLong(key("due",w),0);
+            long now=System.currentTimeMillis();
+            if(oldDue>0&&oldDue<=now&&zoned(oldDue).toLocalDate().equals(zoned(now).toLocalDate()))
+                changes.putString(key("handled",w),zoned(now).toLocalDate().toString());
+            changes.remove(key("due",w));cancel(c,action(w),code(w));
+        }
+        changes.commit();
+        restore(c);
+    }
     static int code(Window w){return 51+w.ordinal();}
     static Window window(String action){for(Window w:Window.values())if(action(w).equals(action))return w;return null;}
 
@@ -68,7 +88,7 @@ final class Alarms {
     static void restoreWindow(Context c,SharedPreferences p,Window w,long now){
         long existing=p.getLong(key("due",w),0);
         ZonedDateTime zNow=zoned(now);
-        if(existing>now&&w.includes(zoned(existing))&&!zoned(existing).toLocalDate().isBefore(zNow.toLocalDate())
+        if(existing>now&&spec(c,w).includes(zoned(existing))&&!zoned(existing).toLocalDate().isBefore(zNow.toLocalDate())
             &&!zoned(existing).toLocalDate().isAfter(zNow.toLocalDate().plusDays(1))){
             arm(c,action(w),code(w),existing);return;
         }
@@ -78,7 +98,7 @@ final class Alarms {
         schedule(c,w,zNow,earliest,p.getInt(key("last",w),-1));
     }
     static void schedule(Context c,Window w,ZonedDateTime now,LocalDate earliest,int exclude){
-        long at=Planner.choose(w,now,earliest,exclude,new Random()).toInstant().toEpochMilli();
+        long at=Planner.choose(spec(c,w),now,earliest,exclude,new Random()).toInstant().toEpochMilli();
         arm(c,action(w),code(w),at);
         prefs(c).edit().putLong(key("due",w),at).commit();
     }
@@ -94,7 +114,7 @@ final class Alarms {
         long at=p.getLong(key("due",w),0);
         if(at<=0||now<at)return false;
         ZonedDateTime planned=zoned(at),current=zoned(now);
-        boolean valid=Planner.allowTodayLaunch(w,current,planned)&&!p.getString(key("handled",w),"").equals(current.toLocalDate().toString());
+        boolean valid=Planner.allowTodayLaunch(spec(c,w),current,planned)&&!p.getString(key("handled",w),"").equals(current.toLocalDate().toString());
         int m=Planner.minute(planned);
         p.edit().remove(key("due",w)).putString(key("handled",w),planned.toLocalDate().toString()).putInt(key("last",w),m).commit();
         try{schedule(c,w,current,planned.toLocalDate().plusDays(1),m);}

@@ -1,0 +1,9 @@
+/toolchain/
+/out/
+/revisions/
+/key.pass
+/release-key.p12
+*.keystore
+*.jks
+*.p12
+*.apk

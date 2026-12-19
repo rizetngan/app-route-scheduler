@@ -50,10 +50,10 @@ final class Alarms {
         manager(c).setAlarmClock(new AlarmManager.AlarmClockInfo(at,settings),pending(c,action,code,PendingIntent.FLAG_UPDATE_CURRENT));
         Log.i(TAG,"armed "+action+" "+show(at));
     }
-    static void test(Context c){
+    static void test(Context c,Window window){
         long at=System.currentTimeMillis()+45000;
         SharedPreferences p=prefs(c);
-        p.edit().putLong("test",at).putString("result","测试已预约："+show(at)).commit();
+        p.edit().putBoolean("test_evening",window==Window.PM).putLong("test",at).putString("result","测试已预约："+show(at)).commit();
         try { arm(c,TEST,ONE_OFF,at); }
         catch(RuntimeException e){p.edit().remove("test").putString("result","定时未设置："+e.getClass().getSimpleName()).commit();throw e;}
     }
@@ -119,7 +119,7 @@ final class Alarms {
         p.edit().remove(key("due",w)).putString(key("handled",w),planned.toLocalDate().toString()).putInt(key("last",w),m).commit();
         try{schedule(c,w,current,planned.toLocalDate().plusDays(1),m);}
         catch(RuntimeException e){Log.w(TAG,"Could not schedule following day for "+w,e);}
-        if(!valid)report(c,"已超出"+(w==Window.AM?"早间":"傍晚")+"时间段，未打开钉钉");
+        if(!valid)report(c,"已超出"+(w==Window.AM?"早间":"傍晚")+"时间段，未打开应用");
         return valid;
     }
     static void report(Context c,String msg){

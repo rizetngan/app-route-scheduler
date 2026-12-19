@@ -9,7 +9,7 @@ public final class FireActivity extends Activity {
         if(state!=null || !fresh()){finish();return;}
         KeyguardManager k=getSystemService(KeyguardManager.class);
         if(k.isKeyguardLocked()&&k.isDeviceSecure()){
-            Alarms.report(this,"设备已加密锁屏，未拉起钉钉"); finish(); return;
+            Alarms.report(this,"设备已加密锁屏，未打开应用"); finish(); return;
         }
         setShowWhenLocked(true);
         setTurnScreenOn(true);
@@ -38,17 +38,27 @@ public final class FireActivity extends Activity {
     }
     private void launchTarget(){
         if(done)return;
-        if(!fresh()){done=true;Alarms.report(this,"已超过启动时限，未打开钉钉");finish();return;}
+        if(!fresh()){done=true;Alarms.report(this,"已超过启动时限，未打开应用");finish();return;}
         done=true;
-        Intent app=getPackageManager().getLaunchIntentForPackage(Alarms.TARGET);
+        String a=getIntent().getAction();
+        boolean test=Alarms.TEST.equals(a);
+        Planner.Window window=test
+            ? (Alarms.prefs(this).getBoolean("test_evening",false)?Planner.Window.PM:Planner.Window.AM)
+            : Alarms.window(a);
+        String target=Destinations.pkg(this,window);
+        java.util.List<String> path=Destinations.path(this,window);
+        Intent app=getPackageManager().getLaunchIntentForPackage(target);
         try{
             if(app==null)throw new IllegalStateException("missing app");
             startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            Alarms.report(this,"已发出钉钉启动请求");
-        }catch(RuntimeException e){Alarms.report(this,"无法打开钉钉："+e.getClass().getSimpleName());}
+            PageNavigation n=PageNavigation.live;
+            if(path.isEmpty())Alarms.report(this,"已发出启动请求："+Destinations.app(this,window));
+            else if(n==null)Alarms.report(this,"已发出启动请求；页面导航未获授权");
+            else n.startRoute(target,path,test);
+        }catch(RuntimeException e){Alarms.report(this,"无法打开应用："+e.getClass().getSimpleName());}
         finish();
     }
     private void failure(){
-        if(done)return;done=true;Alarms.report(this,"系统未解除滑动锁屏，未打开钉钉");finish();
+        if(done)return;done=true;Alarms.report(this,"系统未解除滑动锁屏，未打开应用");finish();
     }
 }

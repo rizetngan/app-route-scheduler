@@ -1,6 +1,8 @@
 package com.rizetngan.morninglaunch;
 import android.app.*;
 import android.content.*;
+import android.content.pm.ResolveInfo;
+import java.util.*;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -26,16 +28,22 @@ public final class MainActivity extends Activity {
         SharedPreferences p=Alarms.prefs(this);
         boolean granted=Alarms.allowed(this)&&Settings.canDrawOverlays(this);
         boolean active=granted&&p.getBoolean("enabled",false);
-        label("晨间定时",28);
-        label("北京时间 · 每条任务最多运行一次 · 只打开钉钉",16);
+        label(getString(getResources().getIdentifier("app_name","string",getPackageName())),28);
+        label("北京时间 · 每条任务最多运行一次",16);
         label(active?"每日定时已开启":"每日定时未开启",18);
         for(Window w:Window.values()){
             Planner.Spec rule=Alarms.spec(this,w);
             label(w.label+" · "+rule.description()+(active?" · 下次 "+Alarms.show(p.getLong(Alarms.key("due",w),0)):""),18);
+            List<String> path=Destinations.path(this,w);
+            label(Destinations.app(this,w)+(path.isEmpty()?" · 只打开应用":" → "+android.text.TextUtils.join(" → ",path)),16);
+            Button destinations=makeButton("设置"+w.label+"应用和页面");
+            destinations.setOnClickListener(v->destinationMenu(w));panel.addView(destinations);
             Button edit=makeButton("编辑"+w.label+"定时");edit.setOnClickListener(v->editRule(w));panel.addView(edit);
         }
         if(granted){
-            button("45 秒后测试打开钉钉",()->Alarms.test(this));
+            Button tryRun=makeButton("选择任务试跑（45 秒后）");panel.addView(tryRun);
+            tryRun.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("选择要试跑的任务")
+                .setItems(new String[]{"早上","傍晚"},(d,i)->{Alarms.test(this,Window.values()[i]);render();}).show());
             if(!active)button("启用每日定时",()->Alarms.enable(this));
         } else if(!Alarms.allowed(this)){
             label("需要「闹钟和提醒」权限。",17);
@@ -44,9 +52,60 @@ public final class MainActivity extends Activity {
             label("需要「在其他应用上层显示」权限来后台打开界面；本工具不显示悬浮窗。",17);
             button("打开上层显示权限设置",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         }
-        button("关闭定时和测试",()->Alarms.disable(this));
+        button("关闭定时和测试",()->{Alarms.disable(this);if(PageNavigation.live!=null)PageNavigation.live.stop();});
         label(p.getString("result","尚未测试"),15);
         label("随机时段不含结束时刻；错过不补开。息屏时长沿用系统设置，不代替密码解锁。",14);
+    }
+    void destinationMenu(Window w){
+        new AlertDialog.Builder(this).setTitle(w.label+" · "+Destinations.app(this,w))
+            .setItems(new String[]{"选择应用","设置页面路径","打开无障碍设置"},(d,i)->{
+                if(i==0)appPicker(w);if(i==1)pathDialog(w,Destinations.pkg(this,w),Destinations.path(this,w));
+                if(i==2)startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }).show();
+    }
+    void appPicker(Window w){
+        Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String,String> found=new LinkedHashMap<>();
+        for(ResolveInfo r:getPackageManager().queryIntentActivities(i,0)){
+            String name=r.activityInfo.packageName;
+            if(!name.equals(getPackageName()))found.putIfAbsent(name,r.loadLabel(getPackageManager()).toString());
+        }
+        List<Map.Entry<String,String>> apps=new ArrayList<>(found.entrySet());
+        java.text.Collator collator=java.text.Collator.getInstance(Locale.CHINA);
+        apps.sort((a,b)->collator.compare(a.getValue(),b.getValue()));
+        String[] labels=new String[apps.size()];
+        for(int n=0;n<labels.length;n++)labels[n]=apps.get(n).getValue()+"\n"+apps.get(n).getKey();
+        new AlertDialog.Builder(this).setTitle("选择要打开的应用").setNegativeButton("取消",null)
+            .setItems(labels,(d,n)->{String pick=apps.get(n).getKey();
+                if(pick.equals(Destinations.pkg(this,w)))return;
+                if(Destinations.path(this,w).isEmpty()){Destinations.setPkg(this,w,pick);render();}
+                else new AlertDialog.Builder(this).setTitle("换应用会清空旧路径")
+                    .setNegativeButton("取消",null).setPositiveButton("更换",(dd,nn)->{Destinations.setPkg(this,w,pick);render();}).show();
+            }).show();
+    }
+    void pathDialog(Window w,String pkg,List<String> draft){
+        String path=draft.isEmpty()?"留空只打开应用。":android.text.TextUtils.join(" → ",draft);
+        String[] actions={"添加一个页面入口","删除最后一步","清空路径"};
+        new AlertDialog.Builder(this).setTitle("设置页面路径")
+            .setMessage(path+"\n最多 6 步；只匹配同名的导航按钮。")
+            .setNeutralButton("编辑",(d,i)->new AlertDialog.Builder(this).setTitle("编辑路径").setItems(actions,(x,k)->{
+                if(k==0){
+                    if(draft.size()>=6){Toast.makeText(this,"最多 6 步",Toast.LENGTH_SHORT).show();pathDialog(w,pkg,draft);return;}
+                    new AlertDialog.Builder(this).setTitle("添加页面入口").setItems(Destinations.CHOICES,(v,j)->{draft.add(Destinations.CHOICES[j]);pathDialog(w,pkg,draft);})
+                        .setNegativeButton("返回",(v,j)->pathDialog(w,pkg,draft)).show();
+                } else {
+                    if(k==1&&!draft.isEmpty())draft.remove(draft.size()-1);
+                    if(k==2)draft.clear();
+                    pathDialog(w,pkg,draft);
+                }
+            }).show())
+            .setNegativeButton("取消",null).setPositiveButton("保存",(d,n)->{
+                if(!Destinations.save(this,w,pkg,draft)){Toast.makeText(this,"未保存，请重试",Toast.LENGTH_LONG).show();return;}
+                render();
+                if(!draft.isEmpty()&&PageNavigation.live==null)new AlertDialog.Builder(this).setTitle("路径已保存，页面导航未授权")
+                    .setMessage("只打开应用无需无障碍；要点击页面入口需开启「应用定时导航 · 页面导航」。")
+                    .setNegativeButton("稍后",null).setPositiveButton("打开无障碍设置",(x,y)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
+            }).show();
     }
     void editRule(Window w){
         Planner.Spec old=Alarms.spec(this,w);

@@ -1,32 +1,26 @@
-# 晨间定时 · Morning Launch
+# 应用定时导航 · App Route Scheduler
 
-一个独立在 Android 设备上运行的定时启动工具。早、晚两条任务均可设固定时间或随机时段，到点只打开钉钉，不点击、不读取内容、不连接网络。设置后不需要电脑或常驻 ADB。
+<img src="docs/app-icon.svg" width="76" height="76" alt="应用定时导航图标">
 
-## 使用
+给安卓手机和平板用的本地定时工具。到点打开指定 App，也可以继续进入你选好的页面。一个例子：**锁屏 → 钉钉 → 消息 → 日历 → 按系统设置自动息屏**。
 
-1. 从 Releases 下载安装包，在平板打开「晨间定时」。
-2. 为此应用授予 Android 的「闹钟和提醒」权限和「在其他应用上层显示」权限。后者用于让系统允许后台启动界面；本应用不绘制悬浮窗。
-3. 先点「45 秒后测试打开钉钉」，在倒计时内息屏，确认钉钉能到前台。测试不会开启每日定时。
-4. 点「启用每日定时」。可分别编辑早上和傍晚的固定时间或随机范围，页面显示下一次启动时间；点「关闭定时和测试」可取消。
+## 它能做什么
 
-## 规则
+- 早上、傍晚两条任务分别选择 App、固定时间或随机时段。
+- 页面路径最多 6 步；留空就只打开 App。可选入口包括消息、日历、文件、工作台等应用公开给 Android 无障碍的导航控件。
+- 随机时段不含结束分钟，相邻两天不重复同一分钟；错过不补开。
+- 45 秒独立试跑，不必启用每日任务。找不到唯一入口、遇到验证界面或切到其他 App 就停止。
+- 在设备上运行，不用电脑常开或联网。涉及发送、提交、付款、打卡等操作不在功能范围。
 
-- 默认时区为北京时间。默认早间从 08:30 到 08:49（20 个整分钟），傍晚从 18:30 到 18:59（30 个整分钟）。
-- 随机模式下两个时段独立抽取，同一时段相邻两天不重复；固定模式每天在选定时间执行。错过对应窗口，不补开。
-- 设备必须开机。息屏后由设备的屏幕超时设置负责，不更改系统的息屏时长。
-- 遇到 PIN、密码或图案保护的锁屏时，应用不尝试解锁。不同厂商对后台启动的限制不同，建议先做一次息屏测试。
-- 需要 Android 9 或以上，已在荣耀 Android 14 平板验证息屏启动。具体权限入口和行为依机型而异。
+## 上手
 
-## 构建与测试
+1. 从 [GitHub Releases](https://github.com/rizetngan/app-route-scheduler/releases/latest) 下载 APK。
+2. 打开应用，按提示允许「闹钟和提醒」及「在其他应用上层显示」。后者用于在后台打开应用，本工具不绘制悬浮窗。
+3. 选择目标 App 和时间。需要导航时，在「设置应用和页面」添加页面入口，并手动开启「应用定时导航 · 页面导航」无障碍服务。
+4. 先试跑，再按需开启每日定时。息屏时间沿用 Android 设置；不跳过 PIN、密码或系统验证。
 
-在 Linux 准备 Java 21、`zip`、`openssl` 和 Android SDK 工具。把 Android Build Tools 34.0.0 放在 `toolchain/build/android-14/`，API 34 Android SDK（ext12）放在 `toolchain/platform/android-34-ext12/`，并将 Eclipse ECJ 3.40.0 保存为 `toolchain/ecj.jar`。运行：
+在 Android 14 荣耀平板上验证了锁屏定时进入钉钉日历并自动息屏。隔夜定时是否能继续执行，还取决于厂商的后台管理。若系统强制停止本应用，请为它单独配置后台运行，再检查闹钟是否已重新登记。
 
-```sh
-bash build.sh
-mkdir -p out/test
-java -jar toolchain/ecj.jar -8 -d out/test \
-  src/com/rizetngan/morninglaunch/Planner.java tests/PlannerTest.java
-java -cp out/test com.rizetngan.morninglaunch.PlannerTest
-```
+## 构建
 
-产物为 `out/MorningLaunch.apk`。首次构建生成本地签名，不会提交密钥。自行签名的版本不能覆盖由另一签名安装的版本。
+最低 Android 9。使用 Android SDK Platform 34、Build Tools 34.0.0、JRE 和 Eclipse ECJ 编译，按 `build.sh` 里的本地工具路径准备依赖。签名凭据不会随源码或 APK 一起发布。

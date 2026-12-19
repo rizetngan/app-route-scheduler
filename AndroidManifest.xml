@@ -1,17 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.rizetngan.morninglaunch" android:versionCode="5" android:versionName="0.5">
+    package="com.rizetngan.morninglaunch.qa2" android:versionCode="8" android:versionName="0.7.0">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-    <queries><package android:name="com.alibaba.android.rimet"/></queries>
-    <application android:label="晨间定时" android:allowBackup="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true">
+    <queries><package android:name="com.alibaba.android.rimet"/><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="com.rizetngan.morninglaunch.MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name=".FireActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="com.rizetngan.morninglaunch.alarm"/>
-        <receiver android:name=".FireReceiver" android:exported="false"/>
-        <receiver android:name=".RestoreReceiver" android:exported="false">
+        <activity android:name="com.rizetngan.morninglaunch.FireActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="com.rizetngan.morninglaunch.qa2.alarm"/>
+        <service android:name="com.rizetngan.morninglaunch.PageNavigation" android:label="@string/navigation_service_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/navigation"/>
+        </service>
+        <receiver android:name="com.rizetngan.morninglaunch.FireReceiver" android:exported="false"/>
+        <receiver android:name="com.rizetngan.morninglaunch.RestoreReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

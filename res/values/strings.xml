@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">应用定时导航</string>
+    <string name="navigation_service_name">应用定时导航 · 页面导航</string>
+    <string name="navigation_service_description">按你设置的路线打开指定应用中的页面。不发送、不提交，也不输入账号或密码。</string>
+    <color name="icon_background">#102840</color>
+</resources>

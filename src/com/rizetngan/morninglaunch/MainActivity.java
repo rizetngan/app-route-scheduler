@@ -12,8 +12,16 @@ import static com.rizetngan.morninglaunch.Planner.Window;
 
 public final class MainActivity extends Activity {
     LinearLayout panel;
-    @Override public void onCreate(Bundle state){super.onCreate(state);}
-    @Override public void onResume(){super.onResume();render();}
+    private TextView updateStatus;
+    private Button checkUpdateButton, getUpdateButton;
+    private boolean updateChecking;
+    private String installedVersion = "";
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        try{installedVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+    }
+    @Override public void onResume(){super.onResume();render();checkUpdates(false);}
     int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     void label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,dp(4),0,dp(9));if(size>=23)v.setTypeface(null,Typeface.BOLD);panel.addView(v);}
     Button makeButton(String s){Button b=new Button(this);b.setAllCaps(false);b.setText(s);return b;}
@@ -55,6 +63,55 @@ public final class MainActivity extends Activity {
         button("关闭定时和测试",()->{Alarms.disable(this);if(PageNavigation.live!=null)PageNavigation.live.stop();});
         label(p.getString("result","尚未测试"),15);
         label("随机时段不含结束时刻；错过不补开。息屏时长沿用系统设置，不代替密码解锁。",14);
+        appendUpdates();
+    }
+    private SharedPreferences updatePrefs(){return getSharedPreferences("release_check", MODE_PRIVATE);}
+    private void appendUpdates(){
+        label("应用版本 · "+installedVersion,16);
+        updateStatus=new TextView(this);
+        updateStatus.setTextSize(14);
+        updateStatus.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(updateStatus);
+        checkUpdateButton=makeButton("检查更新");
+        checkUpdateButton.setOnClickListener(v->checkUpdates(true));
+        panel.addView(checkUpdateButton);
+        getUpdateButton=makeButton("");
+        getUpdateButton.setOnClickListener(v->openUpdate());
+        panel.addView(getUpdateButton);
+        drawUpdateStatus();
+    }
+    private void drawUpdateStatus(){
+        if(updateStatus==null||isDestroyed())return;
+        SharedPreferences prefs=updatePrefs();
+        boolean checked=prefs.getLong("last",0)>0,ok=prefs.getBoolean("ok",false);
+        String version=prefs.getString("version","");
+        boolean available=ok&&AppUpdates.apkUrl(version,installedVersion)!=null;
+        updateStatus.setText(updateChecking?"正在检查…":available?"有新版可下载":checked?(ok?"已是最新版":"未能检查更新，可稍后重试"):"打开应用时会检查 GitHub 上的正式版本。");
+        checkUpdateButton.setEnabled(!updateChecking);
+        getUpdateButton.setText(available?"下载 v"+version:"");
+        getUpdateButton.setVisibility(available&&!updateChecking?android.view.View.VISIBLE:android.view.View.GONE);
+    }
+    private void checkUpdates(boolean force){
+        if(updateChecking||isDestroyed())return;
+        SharedPreferences prefs=updatePrefs();
+        if(!force&&!AppUpdates.shouldCheck(System.currentTimeMillis(),prefs.getLong("last",0),prefs.getBoolean("ok",false)))return;
+        updateChecking=true;
+        drawUpdateStatus();
+        new Thread(()->{
+            String version="";
+            boolean ok=false;
+            try{version=AppUpdates.check(installedVersion);ok=true;}catch(Exception ignored){}
+            prefs.edit().putLong("last",System.currentTimeMillis()).putBoolean("ok",ok).putString("version",version).apply();
+            runOnUiThread(()->{updateChecking=false;drawUpdateStatus();});
+        },"release-check").start();
+    }
+    private void openUpdate(){
+        String url=AppUpdates.apkUrl(updatePrefs().getString("version",""),installedVersion);
+        if(url==null)return;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));}
+        catch(ActivityNotFoundException e){
+            Toast.makeText(this,"未找到浏览器。请从应用的 GitHub Releases 下载。",Toast.LENGTH_LONG).show();
+        }
     }
     void destinationMenu(Window w){
         new AlertDialog.Builder(this).setTitle(w.label+" · "+Destinations.app(this,w))
